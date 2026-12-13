@@ -285,22 +285,83 @@ function update(dt) {
   }
 
   objects = objects.filter(obj => obj.y < H + 80 && !obj.hit);
-}
+} 
 
-function draw() {
-  drawBackground();
+function drawBackground() {
+  // Beautiful Mumbai sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#19b5fe");
+  sky.addColorStop(0.45, "#a5e8ff");
+  sky.addColorStop(1, "#ffe0a3");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
 
-  objects.sort((a, b) => a.y - b.y);
-  objects.forEach(drawObject);
+  // Sun
+  ctx.fillStyle = "#fff2a6";
+  ctx.beginPath();
+  ctx.arc(W * 0.78, H * 0.17, 35, 0, Math.PI * 2);
+  ctx.fill();
 
-  if (started) drawPlayer();
-  drawHUD();
+  // Distant buildings
+  for (let i = 0; i < 12; i++) {
+    const bw = W / 12;
+    const bh = 90 + (i % 5) * 27;
+    const x = i * bw;
+    const y = H * 0.55 - bh;
 
-  if (!started) overlay("MUMBAI DASH", "Run through the Mumbai streets!");
-  if (gameOver) {
-    overlay("GAME OVER", "Score: " + Math.floor(score) + " | Coins: " + coins);
+    ctx.fillStyle = ["#718c9d", "#55778b", "#8298a4"][i % 3];
+    ctx.fillRect(x, y, bw - 3, bh);
+
+    // Windows
+    ctx.fillStyle = "#ffe6a1";
+    for (let wy = y + 12; wy < H * .55 - 8; wy += 20) {
+      for (let wx = x + 7; wx < x + bw - 8; wx += 17) {
+        ctx.fillRect(wx, wy, 7, 9);
+      }
+    }
   }
-}
+
+  // Railway surroundings
+  ctx.fillStyle = "#477b49";
+  ctx.fillRect(0, H * .55, W * .13, H * .45);
+  ctx.fillRect(W * .87, H * .55, W * .13, H * .45);
+
+  // Main railway road
+  ctx.fillStyle = "#30343b";
+  ctx.beginPath();
+  ctx.moveTo(W * .12, H);
+  ctx.lineTo(W * .34, H * .55);
+  ctx.lineTo(W * .66, H * .55);
+  ctx.lineTo(W * .88, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Railway edges
+  ctx.strokeStyle = "#d9d9d9";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(W * .12, H);
+  ctx.lineTo(W * .34, H * .55);
+  ctx.moveTo(W * .88, H);
+  ctx.lineTo(W * .66, H * .55);
+  ctx.stroke();
+
+  // Lane markings
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([18, 18]);
+
+  ctx.beginPath();
+  ctx.moveTo(W * .5, H);
+  ctx.lineTo(W * .5, H * .55);
+  ctx.moveTo(W * .35, H);
+  ctx.lineTo(W * .43, H * .55);
+  ctx.moveTo(W * .65, H);
+  ctx.lineTo(W * .57, H * .55);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+} 
 
 function loop(time) {
   const dt = Math.min(time - lastTime || 16, 40);
