@@ -1,0 +1,383 @@
+const canvas = document.createElement("canvas");
+canvas.id = "gameCanvas";
+document.body.appendChild(canvas);
+
+const ctx = canvas.getContext("2d");
+
+let W, H;
+let lane = 1;
+let playerY = 0;
+let jumping = false;
+let sliding = false;
+let jumpTime = 0;
+let slideTime = 0;
+let speed = 5;
+let score = 0;
+let coins = 0;
+let highScore = Number(localStorage.getItem("mumbaiHigh") || 0);
+let gameOver = false;
+let started = false;
+let objects = [];
+let spawnTimer = 0;
+let lastTime = 0;
+
+function resize() {
+  W = canvas.width = window.innerWidth * devicePixelRatio;
+  H = canvas.height = window.innerHeight * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  W = window.innerWidth;
+  H = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+function laneX(n) {
+  return W / 2 + (n - 1) * Math.min(W * 0.24, 105);
+}
+
+function rounded(x, y, w, h, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+function drawBackground() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#54c8ee");
+  sky.addColorStop(0.55, "#d9f2e8");
+  sky.addColorStop(0.56, "#555b62");
+  sky.addColorStop(1, "#22272e");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Mumbai skyline
+  for (let i = 0; i < 9; i++) {
+    let bw = W / 9;
+    let bh = 70 + (i % 4) * 35;
+    ctx.fillStyle = i % 2 ? "#667f8b" : "#48616e";
+    ctx.fillRect(i * bw, H * .55 - bh, bw - 3, bh);
+    ctx.fillStyle = "#ffe9a0";
+    for (let y = H * .55 - bh + 10; y < H * .55 - 5; y += 18) {
+      for (let x = i * bw + 8; x < (i + 1) * bw - 5; x += 18) {
+        ctx.fillRect(x, y, 6, 8);
+      }
+    }
+  }
+
+  // Road
+  ctx.fillStyle = "#343a40";
+  ctx.beginPath();
+  ctx.moveTo(W * .16, H);
+  ctx.lineTo(W * .35, H * .55);
+  ctx.lineTo(W * .65, H * .55);
+  ctx.lineTo(W * .84, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Road edges
+  ctx.strokeStyle = "#f5d76e";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(W * .16, H);
+  ctx.lineTo(W * .35, H * .55);
+  ctx.moveTo(W * .84, H);
+  ctx.lineTo(W * .65, H * .55);
+  ctx.stroke();
+
+  // Lane lines
+  ctx.strokeStyle = "#ffffff";
+  ctx.setLineDash([20, 20]);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W * .5, H);
+  ctx.lineTo(W * .5, H * .55);
+  ctx.moveTo(W * .32, H);
+  ctx.lineTo(W * .42, H * .55);
+  ctx.moveTo(W * .68, H);
+  ctx.lineTo(W * .58, H * .55);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawPlayer() {
+  const x = laneX(lane);
+  const ground = H * .80;
+  const jumpHeight = jumping ? Math.sin(jumpTime / 350 * Math.PI) * 105 : 0;
+  const y = ground - jumpHeight;
+
+  // Shadow
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath();
+  ctx.ellipse(x, ground + 13, 25, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (sliding) {
+    rounded(-25, -30, 50, 26, 10, "#e94b35");
+    rounded(10, -42, 23, 23, 12, "#f1b88d");
+    rounded(-28, -12, 30, 10, 5, "#222");
+  } else {
+    // Legs
+    rounded(-17, -42, 13, 42, 6, "#243d70");
+    rounded(5, -42, 13, 42, 6, "#243d70");
+
+    // Shoes
+    rounded(-22, -6, 21, 9, 4, "#ffffff");
+    rounded(3, -6, 21, 9, 4, "#ffffff");
+
+    // Body
+    rounded(-21, -85, 42, 48, 10, "#ed4937");
+
+    // Arms
+    rounded(-31, -78, 12, 37, 6, "#f1b88d");
+    rounded(19, -78, 12, 37, 6, "#f1b88d");
+
+    // Head
+    ctx.fillStyle = "#f1b88d";
+    ctx.beginPath();
+    ctx.arc(0, -99, 19, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = "#25201d";
+    ctx.beginPath();
+    ctx.arc(0, -106, 19, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = "#222";
+    ctx.fillRect(-7, -102, 3, 4);
+    ctx.fillRect(5, -102, 3, 4);
+  }
+
+  ctx.restore();
+}
+
+function spawnObject() {
+  const laneNumber = Math.floor(Math.random() * 3);
+  const isCoin = Math.random() > .48;
+
+  objects.push({
+    lane: laneNumber,
+    y: H * .55,
+    type: isCoin ? "coin" : "train",
+    hit: false
+  });
+}
+
+function drawObject(obj) {
+  const progress = (obj.y - H * .55) / (H * .8 - H * .55);
+  const x = laneX(obj.lane);
+  const scale = .35 + progress * .8;
+
+  if (obj.type === "coin") {
+    ctx.fillStyle = "#ffd700";
+    ctx.beginPath();
+    ctx.arc(x, obj.y, 12 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#fff3a0";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#9b6500";
+    ctx.font = `bold ${14 * scale}px Arial`;
+    ctx.textAlign = "center";
+    ctx.fillText("₹", x, obj.y + 5 * scale);
+  } else {
+    rounded(x - 30 * scale, obj.y - 65 * scale,
+      60 * scale, 85 * scale, 8 * scale, "#d94135");
+    rounded(x - 23 * scale, obj.y - 56 * scale,
+      46 * scale, 28 * scale, 4 * scale, "#a8e4f7");
+    ctx.fillStyle = "#333";
+    ctx.fillRect(x - 20 * scale, obj.y + 10 * scale, 40 * scale, 7 * scale);
+    ctx.fillStyle = "#fff";
+    ctx.font = `${15 * scale}px Arial`;
+    ctx.textAlign = "center";
+    ctx.fillText("TRAIN", x, obj.y - 38 * scale);
+  }
+}
+
+function drawHUD() {
+  rounded(12, 15, 145, 75, 12, "rgba(0,0,0,.55)");
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "left";
+  ctx.font = "bold 18px Arial";
+  ctx.fillText("SCORE: " + Math.floor(score), 23, 44);
+  ctx.fillText("COINS: " + coins, 23, 72);
+
+  rounded(W - 155, 15, 143, 43, 10, "rgba(0,0,0,.55)");
+  ctx.textAlign = "center";
+  ctx.font = "bold 15px Arial";
+  ctx.fillText("🏆 " + highScore, W - 83, 43);
+}
+
+function overlay(title, subtitle) {
+  ctx.fillStyle = "rgba(0,0,0,.72)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd54a";
+  ctx.font = "bold 35px Arial";
+  ctx.fillText(title, W / 2, H * .40);
+  ctx.fillStyle = "#fff";
+  ctx.font = "18px Arial";
+  ctx.fillText(subtitle, W / 2, H * .48);
+  rounded(W / 2 - 105, H * .54, 210, 55, 15, "#ed4937");
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 20px Arial";
+  ctx.fillText("TAP TO PLAY", W / 2, H * .54 + 35);
+}
+
+function resetGame() {
+  lane = 1;
+  score = 0;
+  coins = 0;
+  speed = 5;
+  objects = [];
+  spawnTimer = 0;
+  jumping = false;
+  sliding = false;
+  gameOver = false;
+  started = true;
+}
+
+function endGame() {
+  gameOver = true;
+  highScore = Math.max(highScore, Math.floor(score));
+  localStorage.setItem("mumbaiHigh", highScore);
+}
+
+function update(dt) {
+  if (!started || gameOver) return;
+
+  const factor = dt / 16.67;
+  speed = Math.min(13, 5 + score / 250);
+  score += factor * .45;
+
+  if (jumping) {
+    jumpTime += dt;
+    if (jumpTime > 650) jumping = false;
+  }
+  if (sliding) {
+    slideTime += dt;
+    if (slideTime > 550) sliding = false;
+  }
+
+  spawnTimer += dt;
+  if (spawnTimer > Math.max(450, 1050 - speed * 45)) {
+    spawnObject();
+    spawnTimer = 0;
+  }
+
+  for (let obj of objects) {
+    obj.y += speed * factor * 1.7;
+
+    if (!obj.hit && obj.lane === lane && obj.y > H * .73 && obj.y < H * .84) {
+      if (obj.type === "coin") {
+        coins++;
+        score += 20;
+        obj.hit = true;
+      } else if (!jumping && !sliding) {
+        endGame();
+      }
+    }
+  }
+
+  objects = objects.filter(obj => obj.y < H + 80 && !obj.hit);
+}
+
+function draw() {
+  drawBackground();
+
+  objects.sort((a, b) => a.y - b.y);
+  objects.forEach(drawObject);
+
+  if (started) drawPlayer();
+  drawHUD();
+
+  if (!started) overlay("MUMBAI DASH", "Run through the Mumbai streets!");
+  if (gameOver) {
+    overlay("GAME OVER", "Score: " + Math.floor(score) + " | Coins: " + coins);
+  }
+}
+
+function loop(time) {
+  const dt = Math.min(time - lastTime || 16, 40);
+  lastTime = time;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function moveLeft() {
+  if (!started || gameOver) return;
+  lane = Math.max(0, lane - 1);
+}
+
+function moveRight() {
+  if (!started || gameOver) return;
+  lane = Math.min(2, lane + 1);
+}
+
+function jump() {
+  if (!started || gameOver || jumping) return;
+  jumping = true;
+  jumpTime = 0;
+}
+
+function slide() {
+  if (!started || gameOver || sliding) return;
+  sliding = true;
+  slideTime = 0;
+}
+
+window.addEventListener("keydown", e => {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) {
+    e.preventDefault();
+  }
+
+  if (!started || gameOver) {
+    if (e.key === "Enter" || e.key === " ") resetGame();
+    return;
+  }
+
+  if (e.key === "ArrowLeft" || e.key === "a") moveLeft();
+  if (e.key === "ArrowRight" || e.key === "d") moveRight();
+  if (e.key === "ArrowUp" || e.key === "w") jump();
+  if (e.key === "ArrowDown" || e.key === "s") slide();
+});
+
+let touchStartX = 0;
+let touchStartY = 0;
+
+canvas.addEventListener("touchstart", e => {
+  e.preventDefault();
+  touchStartX = e.changedTouches[0].clientX;
+  touchStartY = e.changedTouches[0].clientY;
+}, { passive: false });
+
+canvas.addEventListener("touchend", e => {
+  e.preventDefault();
+
+  if (!started || gameOver) {
+    resetGame();
+    return;
+  }
+
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 25) moveRight();
+    if (dx < -25) moveLeft();
+  } else {
+    if (dy < -25) jump();
+    if (dy > 25) slide();
+  }
+}, { passive: false });
+
+canvas.addEventListener("click", () => {
+  if (!started || gameOver) resetGame();
+});
