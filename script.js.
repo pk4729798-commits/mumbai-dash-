@@ -391,6 +391,31 @@ function drawHUD() {
   ctx.fillText("🏆 " + highScore, W - 83, 43);
 }
 
+function drawObject(obj) {
+    const laneWidth = W / 3;
+    const x = laneWidth * (obj.lane + 0.5);
+    const y = obj.y;
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (obj.type === "shield") {
+        ctx.font = "32px Arial";
+        ctx.fillText("🛡️", x, y);
+    }
+    else if (obj.type === "magnet") {
+        ctx.font = "32px Arial";
+        ctx.fillText("🧲", x, y);
+    }
+    else if (obj.type === "coin") {
+        ctx.font = "28px Arial";
+        ctx.fillText("🪙", x, y);
+    }
+
+    ctx.restore();
+}
+
 function overlay(title, subtitle) {
   ctx.fillStyle = "rgba(0,0,0,.72)";
   ctx.fillRect(0, 0, W, H);
