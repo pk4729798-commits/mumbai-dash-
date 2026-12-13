@@ -21,6 +21,105 @@ let objects = [];
 let spawnTimer = 0;
 let lastTime = 0;
 
+// ===== ADVANCED GAME FEATURES =====
+
+// Sound effects using Web Audio API
+let audioContext;
+
+function playSound(frequency = 500, duration = 0.12) {
+    try {
+        audioContext ??= new (
+            window.AudioContext || window.webkitAudioContext
+        )();
+
+        if (audioContext.state === "suspended") {
+            audioContext.resume();
+        }
+
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        oscillator.frequency.value = frequency;
+        oscillator.type = "sine";
+
+        gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(
+            0.001,
+            audioContext.currentTime + duration
+        );
+
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+    } catch (error) {
+        console.log("Audio unavailable");
+    }
+}
+
+// Power-up state
+let shieldActive = false;
+let magnetActive = false;
+let powerUpTimer = 0;
+
+// Missions
+let missionCoins = 0;
+let missionScore = 0;
+
+const missionTarget = {
+    coins: 20,
+    score: 1000
+};
+
+function activatePowerUp(type) {
+    if (type === "shield") {
+        shieldActive = true;
+    }
+
+    if (type === "magnet") {
+        magnetActive = true;
+    }
+
+    powerUpTimer = 6000;
+    playSound(900, 0.25);
+}
+
+// Local leaderboard
+function saveLeaderboard(finalScore) {
+    let leaderboard = JSON.parse(
+        localStorage.getItem("mumbaiLeaderboard") || "[]"
+    );
+
+    leaderboard.push({
+        score: Math.floor(finalScore),
+        date: new Date().toLocaleDateString()
+    });
+
+    leaderboard.sort((a, b) => b.score - a.score);
+
+    leaderboard = leaderboard.slice(0, 10);
+
+    localStorage.setItem(
+        "mumbaiLeaderboard",
+        JSON.stringify(leaderboard)
+    );
+}
+
+function showLeaderboard() {
+    const leaderboard = JSON.parse(
+        localStorage.getItem("mumbaiLeaderboard") || "[]"
+    );
+
+    let message = "🏆 MUMBAI DASH LEADERBOARD\n\n";
+
+    leaderboard.forEach((item, index) => {
+        message += `${index + 1}. ${item.score} points\n`;
+    });
+
+    alert(message);
+}
+
 function resize() {
   W = canvas.width = window.innerWidth * devicePixelRatio;
   H = canvas.height = window.innerHeight * devicePixelRatio;
@@ -257,46 +356,25 @@ function drawPlayer() {
 }
 
 function spawnObject() {
-  const laneNumber = Math.floor(Math.random() * 3);
-  const isCoin = Math.random() > .48;
+    const laneNumber = Math.floor(Math.random() * 3);
+    const random = Math.random();
 
-  objects.push({
-    lane: laneNumber,
-    y: H * .55,
-    type: isCoin ? "coin" : "train",
-    hit: false
-  });
-}
+    let type = "train";
 
-function drawObject(obj) {
-  const progress = (obj.y - H * .55) / (H * .8 - H * .55);
-  const x = laneX(obj.lane);
-  const scale = .35 + progress * .8;
+    if (random > 0.80) {
+        type = "coin";
+    } else if (random > 0.73) {
+        type = "shield";
+    } else if (random > 0.66) {
+        type = "magnet";
+    }
 
-  if (obj.type === "coin") {
-    ctx.fillStyle = "#ffd700";
-    ctx.beginPath();
-    ctx.arc(x, obj.y, 12 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#fff3a0";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = "#9b6500";
-    ctx.font = `bold ${14 * scale}px Arial`;
-    ctx.textAlign = "center";
-    ctx.fillText("₹", x, obj.y + 5 * scale);
-  } else {
-    rounded(x - 30 * scale, obj.y - 65 * scale,
-      60 * scale, 85 * scale, 8 * scale, "#d94135");
-    rounded(x - 23 * scale, obj.y - 56 * scale,
-      46 * scale, 28 * scale, 4 * scale, "#a8e4f7");
-    ctx.fillStyle = "#333";
-    ctx.fillRect(x - 20 * scale, obj.y + 10 * scale, 40 * scale, 7 * scale);
-    ctx.fillStyle = "#fff";
-    ctx.font = `${15 * scale}px Arial`;
-    ctx.textAlign = "center";
-    ctx.fillText("TRAIN", x, obj.y - 38 * scale);
-  }
+    objects.push({
+        lane: laneNumber,
+        y: H * 0.55,
+        type: type,
+        hit: false
+    });
 }
 
 function drawHUD() {
