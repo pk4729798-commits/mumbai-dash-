@@ -100,11 +100,111 @@ function drawBackground() {
   ctx.setLineDash([]);
 }
 
+let runFrame = 0;
+
 function drawPlayer() {
   const x = laneX(lane);
-  const ground = H * .80;
-  const jumpHeight = jumping ? Math.sin(jumpTime / 350 * Math.PI) * 105 : 0;
+  const ground = H * 0.80;
+
+  runFrame += 0.18;
+
+  const jumpHeight = jumping
+    ? Math.sin(jumpTime / 650 * Math.PI) * 115
+    : 0;
+
   const y = ground - jumpHeight;
+
+  const swing = Math.sin(runFrame) * 13;
+  const legSwing = Math.sin(runFrame) * 18;
+
+  // Player shadow
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.beginPath();
+  ctx.ellipse(
+    x, ground + 12,
+    jumping ? 17 : 27,
+    jumping ? 5 : 9,
+    0, 0, Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  if (sliding) {
+    // Sliding animation
+    rounded(-29, -32, 55, 28, 12, "#ff4538");
+    rounded(15, -44, 24, 24, 12, "#f1b88d");
+    rounded(-30, -7, 30, 9, 5, "#202b48");
+    rounded(10, -7, 30, 9, 5, "#ffffff");
+  } else {
+    // Animated legs
+    ctx.save();
+    ctx.translate(-10, -42);
+    ctx.rotate(jumping ? -0.4 : legSwing * Math.PI / 180);
+    rounded(-7, 0, 14, 43, 7, "#243d70");
+    rounded(-11, 37, 23, 10, 5, "#ffffff");
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(10, -42);
+    ctx.rotate(jumping ? 0.4 : -legSwing * Math.PI / 180);
+    rounded(-7, 0, 14, 43, 7, "#243d70");
+    rounded(-11, 37, 23, 10, 5, "#ffffff");
+    ctx.restore();
+
+    // Animated arms
+    ctx.save();
+    ctx.translate(-19, -76);
+    ctx.rotate(swing * Math.PI / 180);
+    rounded(-6, 0, 13, 39, 7, "#f1b88d");
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(19, -76);
+    ctx.rotate(-swing * Math.PI / 180);
+    rounded(-6, 0, 13, 39, 7, "#f1b88d");
+    ctx.restore();
+
+    // Jacket
+    rounded(-22, -88, 44, 53, 11, "#ff4538");
+
+    // Jacket stripe
+    ctx.fillStyle = "#ffd447";
+    ctx.fillRect(-3, -85, 6, 45);
+
+    // Neck
+    rounded(-7, -99, 14, 17, 5, "#e5a77f");
+
+    // Face
+    ctx.fillStyle = "#f1b88d";
+    ctx.beginPath();
+    ctx.arc(0, -111, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = "#25201d";
+    ctx.beginPath();
+    ctx.arc(0, -117, 20, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = "#222";
+    ctx.beginPath();
+    ctx.arc(-7, -111, 2, 0, Math.PI * 2);
+    ctx.arc(7, -111, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Smile
+    ctx.strokeStyle = "#8b4538";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -105, 6, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
 
   // Shadow
   ctx.fillStyle = "rgba(0,0,0,.3)";
